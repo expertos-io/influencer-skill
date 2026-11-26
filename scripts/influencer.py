@@ -66,7 +66,7 @@ MODELS = {
     "pro": "influencer-video-pro",
     "ultra": "influencer-video-ultra",
 }
-QUALITIES = {"lite": ["1080p"], "pro": ["720p", "1080p"], "ultra": ["480p", "720p", "1080p"]}
+QUALITIES = {"lite": ["1080p"], "pro": ["1080p"], "ultra": ["480p", "720p", "1080p"]}
 NAMES = {"lite": "Lite", "pro": "Pro", "ultra": "Ultra"}
 # What the user gets when they have not chosen yet (and what `prefs` saves on top of)
 # Quality: the cheapest of the tier unless the user asks for HD (Manuel, 10-nov: 1080p only on request)
@@ -332,7 +332,7 @@ def prefs():
 
 
 def quality_of(value, key):
-    """normal (default) = the cheapest the tier renders (Ultra 480p, Pro 720p, Lite 1080p); hd = 1080p; or an exact one."""
+    """normal (default) = the cheapest the tier renders (Ultra 480p, Pro 1080p, Lite 1080p); hd = 1080p; or an exact one."""
     v = (value or "normal").lower()
     if v in ("hd", "1080", "1080p", "full"):
         return "1080p"
@@ -1146,7 +1146,7 @@ def main():
     s.add_argument("--model", help="lite | pro | ultra")
     s.add_argument("--beauty", help="on | off | low | medium | high")
     s.add_argument("--name", help="the user's first name, to call them by it")
-    s.add_argument("--quality", help="normal (cheapest of the tier: Ultra 480p, Pro 720p; default) | hd (1080p, the most expensive)")
+    s.add_argument("--quality", help="normal (cheapest of the tier: Ultra 480p; Pro and Lite 1080p; default) | hd (1080p, the most expensive)")
     s.add_argument("--reset", action="store_true")
     s.set_defaults(fn=cmd_prefs)
 
@@ -1160,7 +1160,7 @@ def main():
         s.add_argument("--video", required=True, help="local file, https URL or Instagram reel/post link: the motion")
         s.add_argument("--influencer", help="your influencer: id, #number or name (run `influencers`)")
         s.add_argument("--image", help="any photo instead of an influencer (local file or https URL): only with AI Studio")
-        s.add_argument("--quality", help="normal (default: Ultra 480p, Pro 720p) | hd (1080p, the most expensive) | 480p | 720p | 1080p")
+        s.add_argument("--quality", help="normal (default: Ultra 480p; Pro and Lite 1080p) | hd (1080p, the most expensive) | 480p | 720p | 1080p")
         s.add_argument("--beauty", help="on | off | low | medium | high (default: the user's)")
         s.add_argument("--prompt", help="extra instruction, e.g. 'she wears sunglasses'")
         s.add_argument("--outfit", choices=["photo", "video"])

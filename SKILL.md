@@ -156,14 +156,14 @@ plain words, in one short message, and let them choose:
 
 > Tenemos 3 formas de crear tu vídeo:
 > - **Lite**: realismo normal, la más lenta (~10 min) y la más barata.
-> - **Pro**: realismo medio, velocidad media (~7 min).
+> - **Pro**: la piel más natural y siempre en HD (1080p); tarda más (~15 min).
 > - **Ultra**: calidad ultra realista y la más rápida (~5 min). *(la que recomendamos: en 480p es además
 >   la más barata)*
 >
 > Y el **mejorador de belleza** mejora los rasgos de la cara y la luz del vídeo (puedes apagarlo).
 >
-> De calidad te recomiendo la **normal** (480p en Ultra, 720p en Pro): es la más barata y rápida. La **HD
-> (1080p)** es la más cara.
+> De calidad te recomiendo la **normal** (480p en Ultra): es la más barata y rápida. La **HD (1080p)** es la
+> más cara. Pro siempre sale en HD.
 >
 > ¿Qué quieres usar por defecto? Si no lo tienes claro, empezamos con **Ultra en 480p y belleza
 > activada**.
@@ -177,13 +177,14 @@ $S prefs --model ultra --beauty on --quality normal   # lite|pro|ultra · on|off
 From then on, **every video uses their saved defaults** without asking again. If later they say «a partir de
 ahora usa Ultra» or «quita la belleza siempre», save it with `prefs`. A change only for one video («este sin
 belleza») goes as an option of that video, not into `prefs`. **Quality: the cheapest by default** (`normal`:
-Ultra 480p, Pro 720p — Pro has no 480p —, Lite 1080p — its only one). Always **recommend the normal one**
+Ultra 480p, Pro 1080p and Lite 1080p — their only one). Always **recommend the normal one**
 (cheaper and faster) and **make clear that HD (1080p) is the most expensive**; use HD only when the user
 chooses it. The quote sentence already says both prices, so the user can pick in the same answer. If they
 want HD «a partir de ahora», save it with `$S prefs --quality hd`; back to the cheap one with `--quality normal`.
 
 How they differ (for you, don't recite it): Lite animates a redone first frame (it doesn't follow camera cuts),
-Pro edits the original video, Ultra is the most faithful to cuts, camera and background. They are only Lite, Pro
+Pro generates the scene again following the motion (the most natural skin, always 1080p, slower), Ultra edits the
+original video and is the most faithful to cuts, camera and background. They are only Lite, Pro
 and Ultra: never name what is behind them. Prices change with the length: always `quote`.
 
 ## 4. Make a video
@@ -233,7 +234,7 @@ and Ultra: never name what is behind them. Prices change with the length: always
 | `--influencer` | id, `#number` or name | **Required**: one of the user's influencers (§2). Her main photo is used. |
 | `--image` | file or URL | Instead of `--influencer`: any photo. **Only with AI Studio** (permission given at login); otherwise 403. Use it only if the user asks for a photo that is not one of their influencers. |
 | `--model` | `lite`, `pro`, `ultra` | Default: the user's (`prefs`; first time Ultra). |
-| `--quality` | `normal` (default and recommended: Ultra 480p, Pro 720p), `hd` (1080p, the most expensive), or `480p`/`720p`/`1080p` | Output resolution. Lite is always 1080p. |
+| `--quality` | `normal` (default and recommended: Ultra 480p; Pro and Lite are always 1080p), `hd` (1080p, the most expensive), or `480p`/`720p`/`1080p` | Output resolution. Lite is always 1080p. |
 | `--beauty` | `on` (= `medium`), `off`, `low`, `high` | Default: the user's (`prefs`; first time on). Beauty light. `off` = the light of the scene, nothing added; `low` = a little soft light on the face; `medium` = natural beauty (warm light, healthy glow, almost no makeup); `high` = full beauty light, dewy skin, rosy cheeks and (for a woman) light makeup with glossy lips. |
 | `--prompt` | text | Extra instruction to adjust the result, e.g. `"she wears sunglasses"`, `"her hair is tied up"` (in English, max 1000 characters). API field `prompt`. |
 | `--outfit` | `photo` (default), `video` | Clothes from the photo or keep the clothes of the original video. |
