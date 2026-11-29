@@ -238,6 +238,7 @@ and Ultra: never name what is behind them. Prices change with the length: always
 | `--beauty` | `on` (= `medium`), `off`, `low`, `high` | Default: the user's (`prefs`; first time on). Beauty light. `off` = the light of the scene, nothing added; `low` = a little soft light on the face; `medium` = natural beauty (warm light, healthy glow, almost no makeup); `high` = full beauty light, dewy skin, rosy cheeks and (for a woman) light makeup with glossy lips. |
 | `--prompt` | text | Extra instruction to adjust the result, e.g. `"she wears sunglasses"`, `"her hair is tied up"` (in English, max 1000 characters). API field `prompt`. |
 | `--outfit` | `photo` (default), `video` | Clothes from the photo or keep the clothes of the original video. |
+| `--look` | look id | One of her looks (her ways of dressing, each with its photo and character sheet): with `--outfit photo` she wears that look. Without it, her default look. List them: `GET https://<site>/v1/influencer/influencers/<id>/looks`. |
 | `--start` / `--end` | seconds | Use only that part of the video (max 30 s). |
 | `--keep-engine-audio` | flag | By default the original audio is put back; this keeps the engine's audio. |
 | `--closed-eyes` | flag | Pro/Ultra: don't force open eyes (for clips where she closes them on purpose). |
@@ -354,7 +355,8 @@ default, `DEFAULT_SITE`). Every call goes there.
     `tier`/`quality`) → `{ seconds, defaults, options: [{ tier, quality, label, available, credits, reason? }] }`.
   - Start: `POST https://<site>/v1/influencer/videos`
     `{ "influencer_id": "…", "video_url": "…", "tier": "ultra", "quality": "480p", "beauty": "medium", "prompt": "extra instruction (optional)", "callback_url": "https://… (optional)" }`
-    → `{ id, status }`. `video_url` can be an Instagram reel or post link (downloaded on the server). Any photo instead (AI Studio only): `"source": "image", "image_url": "…"` without `influencer_id`.
+    → `{ id, status }`. `video_url` can be an Instagram reel or post link (downloaded on the server). Any photo instead (AI Studio only): `"source": "image", "image_url": "…"` without `influencer_id`. `"look_id": "…"`: she wears one of her looks (default: her default look).
+  - Her looks: `GET https://<site>/v1/influencer/influencers/<id>/looks` → `data: [{ id, name, is_base, is_default, photo, character_sheet, status }]`, `can_create`, `prices`. New look (if `can_create`): `POST …/influencers/<id>/looks` `{ "name": "Gym", "description": "…", "clothes_url": "…" }` → when `status` is `photo_ready` show the photo; good → `POST …/looks/<id>/approve` (its character sheet); another → `POST …/looks/<id>/photo` `{ "fix": "…" }`. Always tell the price first.
   - Poll: `GET https://<site>/v1/influencer/videos/<id>` every 15–30 s → `status` `queued|processing|succeeded|failed`,
     `output.files[0].url` (the MP4), `credits`, and `output.notices` when something changed on the way
     (`beauty_skipped`: made without the beauty enhancer because the content filter refused it). Or receive the

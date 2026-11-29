@@ -657,6 +657,8 @@ def build_input(a, key):
         inf = resolve_influencer(a.influencer)
         inp.update({"source": "influencer", "influencer_id": inf["id"]})
         print(f"influencer: #{inf.get('number')} {inf.get('name')}", file=sys.stderr, flush=True)
+        if getattr(a, "look", None):
+            inp["look_id"] = a.look
     elif a.image:
         inp.update({"source": "image", "image_url": as_url(a.image, "image")})
     else:
@@ -1164,6 +1166,7 @@ def main():
         s.add_argument("--beauty", help="on | off | low | medium | high (default: the user's)")
         s.add_argument("--prompt", help="extra instruction, e.g. 'she wears sunglasses'")
         s.add_argument("--outfit", choices=["photo", "video"])
+        s.add_argument("--look", help="one of her looks (id from GET /v1/influencer/influencers/<id>/looks): she wears its clothes")
         s.add_argument("--start", type=float)
         s.add_argument("--end", type=float)
         s.add_argument("--keep-engine-audio", action="store_true", help="do not put the original audio back")
