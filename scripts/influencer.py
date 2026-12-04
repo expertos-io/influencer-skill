@@ -710,6 +710,21 @@ def cmd_welcome(a):
                  "(si quieres ver todas las fotos de alguna, dímelo):")
         invite = ("¿Empezamos? Pásame el link de una foto o de un vídeo de Instagram que te guste y te pregunto con "
                   "cuál de ellas lo hago.")
+    plans = []
+    if items:
+        try:
+            plans = [{"id": p["id"], "title": p.get("title"),
+                      "influencer": (p.get("influencer") or {}).get("name")}
+                     for p in call("GET", "/v1/influencer/plans").get("data") or []]
+        except ContentError:
+            plans = []
+    if plans:
+        if len(plans) == 1:
+            have = f"Además, ya tienes un plan de contenido listo: «{plans[0]['title'] or 'tu plan'}». ¿Quieres verlo?"
+        else:
+            have = f"Además, ya tienes {len(plans)} planes de contenido listos. ¿Quieres verlos?"
+        invite = (f"{have} Y cuando quieras crear algo nuevo, pásame el link de una foto o de un vídeo de "
+                  "Instagram que te guste.")
     ig = cfg.get("instagram") or {}
     ask_ig = None
     if items and ig.get("status") != "connected":
@@ -730,6 +745,7 @@ def cmd_welcome(a):
          "credits_available": credits, "estimate": {"photos": photos, "videos": videos},
          "influencers": [{"id": i["id"], "number": i.get("number"), "name": i.get("name")} for i in items],
          "instagram": ig or {"status": "not_asked"},
+         "plans": plans,
          "show_after_first_message": files,
          "say_to_user": [m for m in (first, money if items else None) if m],
          "ask_instagram": ask_ig,
@@ -737,7 +753,8 @@ def cmd_welcome(a):
          "how": "1) Say `say_to_user`, in order: after its first message, show every photo of "
                 "`show_after_first_message` in the chat (as images, in order). 2) If `ask_instagram` is there and you "
                 "can connect Instagram in your product, ask it and wait for the answer (yes → connect it; no or "
-                "later → go on); otherwise skip it. 3) Say `say_at_the_end`, in order and as it is."})
+                "later → go on); otherwise skip it. 3) Say `say_at_the_end`, in order and as it is. If it offers "
+                "their content plan and they say yes: `plan <id>` with the id in `plans` (several → `plans`)."})
 
 
 def cmd_influencer_photos(a):

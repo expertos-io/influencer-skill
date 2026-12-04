@@ -140,6 +140,9 @@ ask the user for an address or a community**.
    always connect it later. If you can't connect Instagram where you run, skip this step.
 5. Say `say_at_the_end`, in order and as it is: their **next steps** (enter the community and study its first
    lessons); the reminder to publish at least 3 new pieces a day; and the invitation to send a first link.
+   **If they already have a content plan**, that last sentence also asks «¿Quieres verlo?» (the result brings
+   `plans`). If they say yes, show it (§6: `$S plan <id>`; with several, `$S plans` and ask which). With no
+   plan the sentence doesn't mention plans: don't mention them either.
 
 **Their name.** `start` and `whoami` return `name`: it comes from the user's community account. **Never ask the
 user their name.** Call them by it from the first message, and **save it in your own memory** (if you have
