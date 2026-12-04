@@ -406,9 +406,17 @@ def cmd_prefs(a):
         cfg["prefs"] = p
     if a.name:
         cfg["name"] = a.name.strip()[:60]
-    if a.model or a.beauty or a.quality or a.reset or a.name:
+    if a.instagram:
+        # Where the person publishes. The Instagram account is connected in the agent's own product (its
+        # Instagram connector), never here: this only remembers it, so they are not asked again.
+        ig = {"status": a.instagram}
+        user = (a.instagram_user or (cfg.get("instagram") or {}).get("username") or "").strip().lstrip("@")
+        if user and a.instagram == "connected":
+            ig["username"] = user[:60]
+        cfg["instagram"] = ig
+    if a.model or a.beauty or a.quality or a.reset or a.name or a.instagram:
         save_config(cfg)
-    out({"prefs": prefs(), "name": load_config().get("name")})
+    out({"prefs": prefs(), "name": load_config().get("name"), "instagram": load_config().get("instagram")})
 
 
 def is_connected():
@@ -702,6 +710,11 @@ def cmd_welcome(a):
                  "(si quieres ver todas las fotos de alguna, dímelo):")
         invite = ("¿Empezamos? Pásame el link de una foto o de un vídeo de Instagram que te guste y te pregunto con "
                   "cuál de ellas lo hago.")
+    ig = cfg.get("instagram") or {}
+    ask_ig = None
+    if items and ig.get("status") != "connected":
+        ask_ig = ("Una cosa más: si quieres, puedo publicar por ti en Instagram. ¿Conectamos ahora el Instagram "
+                  "donde vas a publicar? Es opcional: si todavía no lo tienes, lo conectamos más adelante.")
     steps = [f"Entra a la comunidad: {community_link()}"]
     steps += [f"Mira «{title}», {why}." for title, why in FIRST_LESSONS]
     nxt = "Tus siguientes pasos:\n" + "\n".join(f"{n}. {s}" for n, s in enumerate(steps, 1))
@@ -716,10 +729,15 @@ def cmd_welcome(a):
                       "connected and the names of their influencers. Never ask for them again."),
          "credits_available": credits, "estimate": {"photos": photos, "videos": videos},
          "influencers": [{"id": i["id"], "number": i.get("number"), "name": i.get("name")} for i in items],
+         "instagram": ig or {"status": "not_asked"},
          "show_after_first_message": files,
-         "say_to_user": [m for m in (first, money if items else None, nxt, invite) if m],
-         "how": "Say the first message, show every photo of `show_after_first_message` in the chat (as images, in "
-                "order), then say the other messages, in order and as they are."})
+         "say_to_user": [m for m in (first, money if items else None) if m],
+         "ask_instagram": ask_ig,
+         "say_at_the_end": [m for m in (nxt, invite) if m],
+         "how": "1) Say `say_to_user`, in order: after its first message, show every photo of "
+                "`show_after_first_message` in the chat (as images, in order). 2) If `ask_instagram` is there and you "
+                "can connect Instagram in your product, ask it and wait for the answer (yes → connect it; no or "
+                "later → go on); otherwise skip it. 3) Say `say_at_the_end`, in order and as it is."})
 
 
 def cmd_influencer_photos(a):
@@ -1241,6 +1259,9 @@ def main():
     s.add_argument("--model", help="lite | pro | ultra")
     s.add_argument("--beauty", help="on | off | low | medium | high")
     s.add_argument("--name", help="the user's first name, to call them by it")
+    s.add_argument("--instagram", choices=["connected", "later"],
+                   help="remember that the person connected their Instagram in your product, or left it for later")
+    s.add_argument("--instagram-user", help="their Instagram username, with --instagram connected")
     s.add_argument("--quality", help="normal (cheapest of the tier: Ultra 480p; Pro and Lite 1080p; default) | hd (1080p, the most expensive)")
     s.add_argument("--reset", action="store_true")
     s.set_defaults(fn=cmd_prefs)

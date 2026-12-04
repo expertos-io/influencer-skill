@@ -11,7 +11,9 @@ description: >-
   "crea contenido con mi influencer", "enséñame mi influencer", or asks to connect their agent to their
   community. ALWAYS when the user writes "Comenzar" (or "empezar", "configurar mi influencer", "conecta mi
   cuenta"): that starts the setup — connect their account, meet their influencer and their next steps. Also to SEE or DOWNLOAD what they already made and their content plans: "enséñame mis vídeos",
-  "descárgame las fotos de Lena", "mi plan de contenido de este mes", "pásame el ZIP del plan".
+  "descárgame las fotos de Lena", "mi plan de contenido de este mes", "pásame el ZIP del plan". And to
+  PUBLISH that content on their Instagram (posts, carousels, stories, trial reels) with the agent's own
+  Instagram connector: "publica esta foto", "súbelo como story", "conecta mi Instagram".
   Also /influencer-ia-contenido.
 ---
 
@@ -21,7 +23,8 @@ The user's community does all the work on its servers (motion guide, beauty fram
 the original audio back). Your job: **set everything up first** when the user writes «Comenzar» (§1: connect
 their account, show them their influencer and her photos, give them their next steps), and from then on start
 the video (after the price), the photo (straight away) or the carousel (after asking which photos), wait and
-hand over the file. Videos → §4; photos → §5. **Content is always made with one of the user's influencers** (the
+hand over the file — and, if they connected their Instagram, publish it for them when they say so (§7).
+Videos → §4; photos → §5. **Content is always made with one of the user's influencers** (the
 ones their community assigned to them). If they have none, nothing can be created.
 
 ## How to talk to the user (the most important part)
@@ -75,11 +78,11 @@ question per message, and never more than one decision for the user.** Speak in 
   - after a finished video → «¿Te gusta? Si quieres cambiar algo (el pelo, la luz, un gesto…) dímelo y lo
     rehago, o hacemos otro vídeo con Andrea.»
   - after a finished photo → the `say_to_user` of the result (if it doesn't look like her, I redo it; any
-    change, a correction).
+    change, a correction). If their Instagram is connected and they like it: «¿La publico en tu Instagram?»
   - after a failed video → propose the fix («¿Lo intento con otro vídeo?»).
   Only offer things this skill can do (videos and photos with their influencers, a change or a correction
-  to adjust the result, a shorter cut, and seeing or downloading what they already made and their content
-  plans, §6); never promise writing captions or posting.
+  to adjust the result, a shorter cut, seeing or downloading what they already made and their content
+  plans, §6, and publishing on their Instagram, §7, if they connected it).
 - **Keep them moving**: an influencer grows by publishing a lot — at least 3 new pieces a day. Remind them
   when it fits (§2) and always propose the next piece.
 **Talk to the user in their language** (usually Spanish). **The user is the only judge of a result.**
@@ -131,9 +134,12 @@ ask the user for an address or a community**.
 1. Say the **first** sentence of `say_to_user` (connected + who their influencer is).
 2. **Show every photo** of `show_after_first_message` in the chat (as images, in order). With one influencer,
    they are all her photos; with several, the main photo of each.
-3. Say the **other** sentences of `say_to_user`, in order and as they are: their credits and what they are
-   enough for; their **next steps** (enter the community and study its first lessons); the reminder to publish
-   at least 3 new pieces a day; and the invitation to send a first link.
+3. Say the **other** sentence of `say_to_user`: their credits and what they are enough for.
+4. **Their Instagram (optional).** If the result has `ask_instagram` and you can connect Instagram where you
+   run, ask it and wait for the answer: yes → connect it now; no, not yet or later → go on (§7). They can
+   always connect it later. If you can't connect Instagram where you run, skip this step.
+5. Say `say_at_the_end`, in order and as it is: their **next steps** (enter the community and study its first
+   lessons); the reminder to publish at least 3 new pieces a day; and the invitation to send a first link.
 
 **Their name.** `start` and `whoami` return `name`: it comes from the user's community account. **Never ask the
 user their name.** Call them by it from the first message, and **save it in your own memory** (if you have
@@ -323,7 +329,98 @@ community made for them. Reading and downloading is free and needs no confirmati
 - After showing them, suggest one next step: recreate one of them again, a new video with the same
   influencer, or the ZIP if they only saw the list.
 
-## 7. Errors
+## 7. Publish on Instagram (with your own Instagram connector)
+
+The user can publish from this chat on **their** Instagram: **posts, carousels, stories and trial reels**. The
+Instagram account is **not** connected in the community or in the script: it is connected in **the product you
+run in**, with its Instagram connector (in Base44: the **Instagram Business** connector, with the permission to
+publish content). You publish with that connector; the script only gives you what to publish and remembers
+whether they connected.
+
+**If you have no way to connect Instagram where you run**, don't offer it and skip the question of the
+welcome. If the user asks to publish, say «Desde aquí todavía no puedo publicar por ti. Te paso el archivo y
+lo subes tú en un momento.» and hand over the file.
+
+### Connect their Instagram (optional, in the welcome or whenever they ask)
+
+The welcome brings `ask_instagram`: ask it and wait. It is **optional**; never insist.
+
+- **«Sí»** → start your product's own flow to connect Instagram and give the user only what it shows (its
+  button or link) with one sentence: «Pulsa aquí, entra con el Instagram de tu influencer y acepta. Cuando
+  termines, dímelo.» If your product has no button in the chat, tell them where it is in plain words (in
+  Base44: «En el menú de tu agente entra en Plugins, busca Instagram Business y pulsa Conectar»).
+  - The account must be a **professional** one (creator or business). If connecting fails for that, say:
+    «Tu Instagram tiene que ser una cuenta profesional. Se cambia gratis en un minuto: en Instagram, entra en
+    Ajustes → Tipo de cuenta y herramientas → Cambiar a cuenta profesional. Cuando lo tengas, lo conectamos.»
+  - When it is connected, check it (read the account's username with the connector), save it and confirm:
+    ```bash
+    $S prefs --instagram connected --instagram-user "andrea.vega"
+    ```
+    «Listo, ya puedo publicar en @andrea.vega cuando tú me digas.» Save it in your memory too.
+- **«No», «todavía no lo tengo», «luego»** → `$S prefs --instagram later`, say «Sin problema, lo conectamos
+  cuando quieras: solo dime "conecta mi Instagram".» and go on with the welcome. Don't ask again by yourself;
+  only when they ask to publish.
+- Never ask for their Instagram password, and never type it for them: they sign in on Instagram's own screen.
+
+`$S prefs` tells you `instagram.status` (`connected` / `later`) and the username.
+
+### What can be published
+
+Only the user's own content with their influencers:
+- **What they already have in the community** → `$S my-content` (their photos and videos; `--kind image|video`,
+  `--influencer`) and their content plans `$S plans` / `$S plan <id>` (every post with its day, its photos and
+  **its caption, ready to use**).
+- **What they just made here** → the result of `photo-wait` (`result_url`) or of the video (`files[0].url`).
+
+Every piece has a public address (`url`): that is what you give your Instagram connector. Photos must be JPG
+(they already are); videos MP4.
+
+| The user wants | What it is | What you need |
+|---|---|---|
+| **Post** | one photo (or one video) on the feed | 1 piece + the text |
+| **Carrusel** | 2 to 10 photos in one post | the pieces, in order + the text |
+| **Story** | a photo or a video for 24 hours | 1 piece (no text) |
+| **Trial reel** | a reel shown first only to people who don't follow them, to test it | 1 video + the text |
+
+If they don't say which, ask one short question: «¿Lo publico como post, como story o como trial reel?» (a
+video → suggest trial reel; several photos → carousel; one photo → post).
+
+### How to publish (always the same three steps)
+
+1. **Show what you will publish**: the piece (as an image, or the video) and the text. The text: the caption
+   of their plan if the piece comes from one; if they give you one, that one; otherwise write a short one in
+   their language (1–2 lines, natural, in the influencer's voice, no hashtags wall) and show it.
+2. **Ask for the yes, every time**: «Voy a publicar esto en @andrea.vega como post, con este texto: "…".
+   ¿Lo publico?» **Never publish without a clear yes for that exact piece**, never several at once without
+   saying how many, and never on a schedule they did not ask for. Any change («cambia el texto») → show it
+   again and ask again.
+3. **Publish with your connector and confirm**: «Publicado. Ya está en el perfil de @andrea.vega.» with the
+   link of the post if the connector gives it. Then the next step: «Llevas 1 hoy. ¿Publicamos la siguiente?»
+   (the goal is at least 3 new pieces a day).
+
+If it fails, one plain sentence and the way out: «Instagram no me ha dejado publicarlo ahora. ¿Lo intento otra
+vez en un minuto o te paso el archivo y lo subes tú?» If the connection was lost: «Hay que volver a conectar
+tu Instagram, es un momento» and connect it again. If your connector cannot publish one of the four kinds,
+say so in plain words and offer another («Como story no puedo publicarlo desde aquí; ¿lo subo como post o te
+paso el archivo?»). Never say the kind was published if it wasn't.
+
+### For you: the Instagram API fields (if your connector lets you call it directly)
+
+With the connector's access token, on `https://graph.instagram.com/<ig-user-id>` (`GET /me?fields=user_id,username`
+tells you who is connected). Every publication is two calls: create a container, then publish it.
+
+- Post (photo): `POST /media` `image_url=<url>`, `caption` → `{ id }`; then `POST /media_publish` `creation_id=<id>`.
+- Carousel: one `POST /media` per photo with `image_url` and `is_carousel_item=true`; then `POST /media`
+  `media_type=CAROUSEL`, `children=<id1,id2,…>`, `caption`; then `media_publish`.
+- Story: `POST /media` `media_type=STORIES` with `image_url` or `video_url`; then `media_publish`.
+- Reel: `POST /media` `media_type=REELS`, `video_url`, `caption`; **trial reel**: add
+  `trial_params={"graduation_strategy":"MANUAL"}` (`SS_PERFORMANCE` = Instagram shows it to followers by itself
+  if it does well). A video container takes a while: wait until `GET /<container-id>?fields=status_code` says
+  `FINISHED` before `media_publish`.
+- Instagram allows up to 100 publications a day through this way. Needs the permission to publish content
+  (`instagram_business_content_publish`).
+
+## 8. Errors
 
 | Error | What to tell / do |
 |---|---|
@@ -336,7 +433,7 @@ community made for them. Reading and downloading is free and needs no confirmati
 | `403` on photos | The user has no access to AI Influencer in this community or no influencer assigned: the community must give it. |
 | photo `failed` | It could not be made (some photos, like swimwear, are refused) or it has no clear person: nothing is charged; suggest another photo. |
 
-## 8. Without the script (any orchestrator: n8n, Make, ChatGPT actions…)
+## 9. Without the script (any orchestrator: n8n, Make, ChatGPT actions…)
 
 `<site>` = the community's web address: `COMMUNITY_SITE` at the top of `scripts/influencer.py` (empty = its
 default, `DEFAULT_SITE`). Every call goes there.
@@ -406,6 +503,8 @@ default, `DEFAULT_SITE`). Every call goes there.
 - Every video: quote and say the `say_to_user` sentence (the price), get a yes, then `create`.
   Same for `finalize`.
 - Remind them, when it fits, that their influencer grows by publishing at least 3 new pieces a day (§2).
+- Instagram (§7): connecting it is optional and is done with your own Instagram connector. **Never publish
+  anything without showing it and getting a clear yes for that exact piece.** Never ask for their password.
 - Never invent results: only what the API returned. Never retry a failed task on your own without asking.
 - Never show or store the token anywhere but the script's config. Never show the user commands or technical output.
 - A single photo: no price confirmation — make it as soon as the user asks (also `photo-not-her`,
