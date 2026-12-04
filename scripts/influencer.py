@@ -5,8 +5,10 @@ Standard library only.
 Each user connects THEIR agent to THEIR community (on the web address where they enter it) with OAuth.
 Content is made with the influencers assigned to them, and everything is paid with their own credits.
 
-  python3 influencer.py login [--agent "Codex"]      # a link to authorize; run it again until connected
-  python3 influencer.py welcome                      # first steps: their influencers, angles and settings
+  python3 influencer.py start [--agent "Codex"]      # «Comenzar»: connect (a link to authorize; run it again
+                                                     # until connected), then the welcome with her photos
+  python3 influencer.py login [--agent "Codex"]      # only connect (a new link)
+  python3 influencer.py welcome                      # the welcome again: their influencer, her photos, next steps
   python3 influencer.py influencer-photos <id|#number|name> [--out dir]   # download all the photos of one
   python3 influencer.py whoami                       # connected? community, permissions, credit balance
   python3 influencer.py influencers                  # YOUR influencers (assigned to you)
@@ -39,7 +41,7 @@ Content is made with the influencers assigned to them, and everything is paid wi
 
 --video / --image accept a local file (uploaded first) or an https URL; --video also an Instagram reel or
 post link (downloaded on the server). Without --model/--quality/--beauty the user's `prefs` are used
-(first time: Ultra 480p, the cheapest, beauty on; HD 1080p only if the user chooses it).
+(first time: Pro in 1080p, beauty on).
 Everything goes to the web address of the community (its /v1 API): COMMUNITY_SITE below. Env: INFLUENCER_SITE (another address),
 INFLUENCER_TOKEN (use this token instead of the saved one).
 Config (token): ~/.config/influencer-content/config.json (0600). Never print it or paste it in chats.
@@ -69,9 +71,18 @@ MODELS = {
 QUALITIES = {"lite": ["1080p"], "pro": ["1080p"], "ultra": ["480p", "720p", "1080p"]}
 NAMES = {"lite": "Lite", "pro": "Pro", "ultra": "Ultra"}
 # What the user gets when they have not chosen yet (and what `prefs` saves on top of)
-# Quality: the cheapest of the tier unless the user asks for HD (Manuel, 10-nov: 1080p only on request)
-# Model: Ultra, the cheapest in 480p and the fastest (Manuel, 10-nov)
-DEFAULT_PREFS = {"model": "ultra", "beauty": "medium", "quality": "normal"}
+# Model: Pro, always in 1080p (Manuel, 4-dic). Ultra and Lite only when the user asks for something else.
+DEFAULT_PREFS = {"model": "pro", "beauty": "medium", "quality": "normal"}
+
+# ═══════════════════════════════════════════════════════════════════════════════════════════════════
+# NEXT STEPS said in the welcome: the lessons of the community the person should study first (title, what
+# for), and the reminder said with the results. Edit them for another community; empty list = not said.
+FIRST_LESSONS = [
+    ("Empieza aquí", "para dejar todo bien configurado"),
+    ("Crea contenido", "para aprender a crear contenido para redes sociales"),
+]
+REMINDER = "Recuerda: tu influencer crece publicando mucho. Lo mínimo son 3 publicaciones nuevas al día."
+# ═══════════════════════════════════════════════════════════════════════════════════════════════════
 BEAUTY_ALIASES = {"on": "medium", "si": "medium", "yes": "medium", "true": "medium", "no": "off", "false": "off"}
 
 
@@ -314,14 +325,42 @@ def finish_pending(wait_s=0):
         return True
 
 
+def member_name():
+    """The person's first name. It comes from their community account (GET /v1/me) the first time and is saved
+    here; None when the community does not give it (then nobody is asked: just don't use a name)."""
+    cfg = load_config()
+    if cfg.get("name"):
+        return cfg["name"]
+    try:
+        me = call("GET", "/v1/me")
+    except ContentError:
+        return None
+    if not isinstance(me, dict):
+        return None
+    full = (me.get("first_name") or me.get("name") or (me.get("user") or {}).get("name") or "").strip()
+    if not full:
+        return None
+    cfg = load_config()
+    cfg["name"] = full.split()[0][:60]
+    save_config(cfg)
+    return cfg["name"]
+
+
+def community_link():
+    """The address of the person's community, to send them there."""
+    cfg = load_config()
+    web = site_of(cfg.get("web")) or fixed_site() or DEFAULT_SITE
+    return f"{web}/c/{cfg['community']}" if cfg.get("community") and web == DEFAULT_SITE else web
+
+
 def connected_summary():
     cfg = load_config()
     credits = call("GET", "/v1/credits")
     onboarded = bool((cfg.get("onboarded") or {}).get(cfg.get("community") or "?"))
     return {"connected": True, "community": cfg.get("community"), "permissions": cfg.get("scope"),
             "credits_available": credits.get("available"), "prefs": prefs(),
-            "first_time": not cfg.get("prefs"), "onboarded": onboarded, "name": cfg.get("name"),
-            "next": "ask what they want to make" if onboarded else "run `welcome` and say its messages (first steps)"}
+            "onboarded": onboarded, "name": member_name(),
+            "next": "ask what they want to make" if onboarded else "run `start` and say its messages (the welcome)"}
 
 
 # ------------------------------------------------------------------ the user's defaults
@@ -352,11 +391,6 @@ def beauty_of(value):
     return v
 
 
-def beauty_words(level):
-    return {"off": "sin mejorador de belleza", "low": "con el mejorador de belleza suave",
-            "medium": "con el mejorador de belleza activado", "high": "con el mejorador de belleza al máximo"}[level]
-
-
 def cmd_prefs(a):
     cfg = load_config()
     p = dict(cfg.get("prefs") or {})
@@ -374,22 +408,34 @@ def cmd_prefs(a):
         cfg["name"] = a.name.strip()[:60]
     if a.model or a.beauty or a.quality or a.reset or a.name:
         save_config(cfg)
-    out({"prefs": prefs(), "first_time": not load_config().get("prefs"), "name": load_config().get("name")})
+    out({"prefs": prefs(), "name": load_config().get("name")})
 
 
-def cmd_login(a):
+def is_connected():
+    """True when the saved connection works (a link the person already authorized is picked up here)."""
+    try:
+        call("GET", "/v1/credits")
+        return True
+    except ContentError as e:
+        if e.status == 401 or "Not connected" in str(e) or "expired" in str(e) or "cancelled" in str(e):
+            return False
+        raise
+
+
+def connect(a):
+    """Connects the person: gives the link, waits a little and returns True once connected. While they have not
+    authorized yet it prints `status: waiting` with the link and returns False (run the same command again)."""
     cfg = load_config()
     # A link already given and not expired: keep waiting for it (the person may be authorizing right now)
     if cfg.get("pending") and not a.new and time.time() < cfg["pending"]["expires_at"]:
         if finish_pending(a.wait):
-            out(connected_summary())
-            return
+            return True
         p = load_config()["pending"]
         out({"status": "waiting", "link": p["link"],
              "say_to_user": "Abre este enlace, entra con tu cuenta y pulsa «Autorizar». "
                             "Cuando veas «¡Listo!», vuelve aquí y dímelo.",
-             "then": "run `login` again (it picks the connection up)"})
-        return
+             "then": f"run `{a.cmd}` again (it picks the connection up)"})
+        return False
     web = web_of(a)
     client_id = a.client_id or CLIENT_ID
     form = {"client_id": client_id, "scope": "influencer ai"}
@@ -414,9 +460,21 @@ def cmd_login(a):
                       "say_to_user": "Abre este enlace, entra con tu cuenta y pulsa «Autorizar». "
                                      "Cuando veas «¡Listo!», vuelve aquí y dímelo."}, ensure_ascii=False), flush=True)
     if finish_pending(a.wait):
+        return True
+    out({"status": "waiting", "then": f"when the person says it's done, run `{a.cmd}` again"})
+    return False
+
+
+def cmd_login(a):
+    if connect(a):
         out(connected_summary())
-    else:
-        out({"status": "waiting", "then": "when the person says it's done, run `login` again"})
+
+
+def cmd_start(a):
+    """«Comenzar»: everything in order. Not connected → the link to connect (run it again when the person says
+    it's done). Connected → the welcome: their influencer and her photos, their credits and the next steps."""
+    if not a.new and is_connected() or connect(a):
+        cmd_welcome(a)
 
 
 def cmd_logout(a):
@@ -546,11 +604,6 @@ LABELS = {
 }
 
 
-def pack_counts(inf):
-    keys = {p.get("key") for p in inf.get("pack") or []}
-    return sum(k in keys for k in ANGLES), sum(k in keys for k in SETTINGS)
-
-
 def num(n):
     return f"{int(n):,}".replace(",", ".")
 
@@ -568,81 +621,114 @@ def content_prices():
         return None
 
 
-def cmd_welcome(a):
-    """The first messages after connecting: their influencers, their credits (and how much they buy), then their
-    photos or straight to recreating. Saved per community, so it is only done once."""
-    cfg = load_config()
-    community = cfg.get("community") or "?"
-    first_time = not (cfg.get("onboarded") or {}).get(community)
-    hi = f"🎉 ¡Listo, {cfg['name']}! Tu cuenta está conectada." if cfg.get("name") else "🎉 ¡Listo! Tu cuenta está conectada."
-    items = mine().get("data") or []
-    credits = call("GET", "/v1/credits").get("available") or 0
-    pr = content_prices()
-    photos = videos = None
-    if pr and credits:
-        photos = int(credits // max(1, (pr.get("photo") or {}).get("credits_min") or 6))
-        videos = int(credits // max(1, (pr.get("cheapest_video") or {}).get("credits") or 83))
-    if credits <= 0:
-        money = "Todavía no tienes créditos: puedes recargarlos en tu comunidad."
-    elif photos is not None:
-        money = (f"Tienes {num(credits)} créditos disponibles: te alcanzan para unas {num(photos)} fotos "
-                 f"o unos {num(videos)} vídeos cortos.")
-    else:
-        money = f"Tienes {num(credits)} créditos disponibles."
-    if not items:
-        first = (f"{hi} {money} Todavía no tienes ninguna influencer asignada: "
-                 "cuando tu comunidad te asigne una, te ayudo a crear fotos y vídeos con ella.")
-        second = None
-    elif len(items) == 1:
-        i = items[0]
-        ang, sett = pack_counts(i)
-        first = f"{hi} Ahora mismo tienes disponible a {i.get('name')}. {money}"
-        second = (f"¿Quieres ver las fotos de {i.get('name')}? Tiene {ang} ángulos y {sett} escenarios. "
-                  f"O, si prefieres empezar ya, pásame el link de una foto o de un vídeo de Instagram y lo recreo "
-                  f"con ella.")
-    else:
-        parts = []
-        for i in items:
-            ang, sett = pack_counts(i)
-            parts.append(f"{i.get('name')} ({ang} ángulos y {sett} escenarios)")
-        first = (f"{hi} Ahora mismo tienes disponibles {len(items)} influencers: "
-                 f"{names_list(items)}. {money}")
-        second = (f"¿Quieres ver las fotos de alguna? {'; '.join(parts)}. O, si prefieres empezar ya, pásame el link "
-                  f"de una foto o de un vídeo de Instagram y te pregunto con cuál lo recreo.")
-    cfg = load_config()
-    cfg.setdefault("onboarded", {})[community] = True
-    save_config(cfg)
-    out({"first_time": first_time, "credits_available": credits, "estimate": {"photos": photos, "videos": videos},
-         "influencers": [{"id": i["id"], "number": i.get("number"), "name": i.get("name"),
-                          "angles": pack_counts(i)[0], "settings": pack_counts(i)[1]} for i in items],
-         "say_to_user": [m for m in (first, second) if m]})
+def video_credits(pr):
+    """What a short video costs with the person's defaults (Pro 1080p unless they changed it)."""
+    cheap = pr.get("cheapest_video") or {}
+    p = prefs()
+    quality = "1080p" if p["quality"] in ("hd", "1080p") else p["quality"] if p["quality"] in QUALITIES[p["model"]] \
+        else QUALITIES[p["model"]][0]
+    row = next((v for v in pr.get("videos") or [] if v.get("tier") == p["model"] and v.get("quality") == quality), None)
+    if row:
+        return (row.get("credits_per_video") or 0) + (row.get("credits_per_second") or 0) * (cheap.get("seconds") or 5)
+    return cheap.get("credits") or 83
 
 
-def cmd_influencer_photos(a):
-    """Downloads the main photo and every angle and setting of one influencer, to show them in the chat."""
-    inf = resolve_influencer(a.influencer)
-    full = next((i for i in mine().get("data") or [] if i["id"] == inf["id"]), inf)
-    name = full.get("name") or f"#{full.get('number')}"
-    folder = os.path.join(a.out, "".join(c for c in name if c.isalnum() or c in " -_").strip() or full["id"])
+def save_photos(inf, out_dir, only_main=False):
+    """Saves the main photo of an influencer and, unless `only_main`, the rest of her photos. → the files, in order."""
+    name = inf.get("name") or f"#{inf.get('number')}"
+    folder = os.path.join(out_dir, "".join(c for c in name if c.isalnum() or c in " -_").strip() or inf["id"])
     os.makedirs(folder, exist_ok=True)
-    by_key = {p.get("key"): p for p in full.get("pack") or []}
+    by_key = {p.get("key"): p for p in inf.get("pack") or []}
     main = by_key.get("main") or {}
-    shots = [("main", "Foto principal", main.get("md_url") or main.get("url") or full.get("main_url"))]
-    shots += [(k, LABELS.get(k, k), by_key[k].get("md_url") or by_key[k].get("url")) for k in ANGLES + SETTINGS if k in by_key]
+    shots = [("main", "Foto principal", main.get("md_url") or main.get("url") or inf.get("main_url"))]
+    if not only_main:
+        shots += [(k, LABELS.get(k, k), by_key[k].get("md_url") or by_key[k].get("url"))
+                  for k in ANGLES + SETTINGS if k in by_key]
     files = []
     for n, (key, label, url) in enumerate(shots):
         if not url:
             continue
         ext = os.path.splitext(urllib.parse.urlparse(url).path)[1].lower() or ".jpg"
         path = os.path.join(folder, f"{n:02d}-{key}{ext if ext in ('.jpg', '.jpeg', '.png', '.webp') else '.jpg'}")
-        req = urllib.request.Request(url, headers={"User-Agent": UA})
-        with urllib.request.urlopen(req, timeout=120) as resp, open(path, "wb") as fh:
-            shutil.copyfileobj(resp, fh)
-        files.append({"key": key, "label": label, "kind": "angle" if key in ANGLES else "setting" if key in SETTINGS else "main",
-                      "saved": path})
-    ang, sett = pack_counts(full)
-    out({"influencer": name, "files": files,
-         "say_to_user": (f"Estas son las fotos de {name}: {ang} ángulos y {sett} escenarios. Con ella puedes:\n"
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": UA})
+            with urllib.request.urlopen(req, timeout=120) as resp, open(path, "wb") as fh:
+                shutil.copyfileobj(resp, fh)
+        except (urllib.error.URLError, OSError):
+            continue  # one photo that can't be read does not stop the welcome
+        files.append({"influencer": name, "key": key, "label": name if only_main else label,
+                      "kind": "angle" if key in ANGLES else "setting" if key in SETTINGS else "main", "saved": path})
+    return files
+
+
+def cmd_welcome(a):
+    """The welcome after connecting, in order: (1) connected + their influencer, (2) her photos, to show in the
+    chat, (3) their credits and how much they buy, (4) the next steps in the community and the reminder,
+    (5) the invitation to start. `start` runs it right after connecting; it can be run again any time."""
+    cfg = load_config()
+    community = cfg.get("community") or "?"
+    first_time = not (cfg.get("onboarded") or {}).get(community)
+    name = member_name()
+    hi = f"🎉 ¡Listo, {name}! Tu cuenta ya está conectada." if name else "🎉 ¡Listo! Tu cuenta ya está conectada."
+    items = mine().get("data") or []
+    credits = call("GET", "/v1/credits").get("available") or 0
+    pr = content_prices()
+    photos = videos = None
+    if pr and credits:
+        photos = int(credits // max(1, (pr.get("photo") or {}).get("credits") or PHOTO_CREDITS))
+        videos = int(credits // max(1, video_credits(pr)))
+    if credits <= 0:
+        money = "Todavía no tienes créditos para crear contenido: puedes recargarlos en tu comunidad."
+    elif photos is not None:
+        money = (f"Tienes {num(credits)} créditos para crear su contenido: te alcanzan para unas {num(photos)} fotos "
+                 f"o unos {num(videos)} vídeos cortos.")
+    else:
+        money = f"Tienes {num(credits)} créditos para crear su contenido."
+    files = []
+    if not items:
+        first = (f"{hi} Todavía no tienes una influencer asignada. En cuanto te la asignen, escríbeme «Comenzar» "
+                 "otra vez y te la presento.")
+        invite = None
+    elif len(items) == 1:
+        who = items[0].get("name") or f"#{items[0].get('number')}"
+        files = save_photos(items[0], a.out)
+        first = f"{hi} Te presento a {who}, tu influencer. Estas son sus fotos:"
+        invite = (f"¿Empezamos? Pásame el link de una foto o de un vídeo de Instagram que te guste y lo hago igual, "
+                  f"pero con {who}.")
+    else:
+        for i in items:
+            files += save_photos(i, a.out, only_main=True)
+        first = (f"{hi} Tienes {len(items)} influencers: {names_list(items)}. Esta es la foto principal de cada una "
+                 "(si quieres ver todas las fotos de alguna, dímelo):")
+        invite = ("¿Empezamos? Pásame el link de una foto o de un vídeo de Instagram que te guste y te pregunto con "
+                  "cuál de ellas lo hago.")
+    steps = [f"Entra a la comunidad: {community_link()}"]
+    steps += [f"Mira «{title}», {why}." for title, why in FIRST_LESSONS]
+    nxt = "Tus siguientes pasos:\n" + "\n".join(f"{n}. {s}" for n, s in enumerate(steps, 1))
+    if REMINDER:
+        nxt += f"\n\n{REMINDER}"
+    if items:
+        cfg = load_config()
+        cfg.setdefault("onboarded", {})[community] = True
+        save_config(cfg)
+    out({"first_time": first_time, "name": name,
+         "remember": ("Save in your own memory (if you have one): the person's name, that their account is already "
+                      "connected and the names of their influencers. Never ask for them again."),
+         "credits_available": credits, "estimate": {"photos": photos, "videos": videos},
+         "influencers": [{"id": i["id"], "number": i.get("number"), "name": i.get("name")} for i in items],
+         "show_after_first_message": files,
+         "say_to_user": [m for m in (first, money if items else None, nxt, invite) if m],
+         "how": "Say the first message, show every photo of `show_after_first_message` in the chat (as images, in "
+                "order), then say the other messages, in order and as they are."})
+
+
+def cmd_influencer_photos(a):
+    """Downloads the main photo and every other photo of one influencer, to show them in the chat."""
+    inf = resolve_influencer(a.influencer)
+    full = next((i for i in mine().get("data") or [] if i["id"] == inf["id"]), inf)
+    name = full.get("name") or f"#{full.get('number')}"
+    out({"influencer": name, "files": save_photos(full, a.out),
+         "say_to_user": (f"Estas son las fotos de {name}. Con ella puedes:\n"
                          f"📸 Recrear fotos: pásame el link de una publicación de Instagram (una foto o un carrusel) "
                          f"y la hago igual, pero con {name}.\n"
                          f"🎬 Recrear vídeos: pásame el link de un reel y hago el mismo vídeo con {name}.\n"
@@ -710,31 +796,24 @@ def cmd_quote(a):
     inp = build_input(a, key)
     q = quote(slug, inp)
     credits = round(q["credits"])
-    avail = [o for o in q["options"] if o.get("available") and o["tier"] == key]
-    cheap = min(avail, key=lambda o: o["credits"]) if avail else None
-    hd_opt = next((o for o in avail if o["quality"] == "1080p"), None)
-    if inp["quality"] == "1080p" and cheap and cheap["quality"] != "1080p":
-        quality_words = "en HD (1080p), la calidad más cara"
-        alt = f" En {cheap['quality']} (la más barata y rápida) costaría {round(cheap['credits'])} créditos."
-    elif inp["quality"] == "1080p":
-        quality_words, alt = "en 1080p (la única calidad de Lite)", ""
-    else:
-        quality_words = f"en {inp['quality']} (la calidad más barata y rápida)"
-        alt = f" En HD (1080p) costaría {round(hd_opt['credits'])} créditos, la más cara." if hd_opt else ""
     try:
         balance = call("GET", "/v1/credits").get("available")
     except ContentError:
         balance = None
+    enough = balance is None or balance >= q["credits"]
+    what = "Este vídeo con el cambio que me pediste" if inp.get("prompt") else "Este vídeo"
+    if enough:
+        say = f"{what} cuesta {num(credits)} créditos, y solo se descuentan si sale bien. ¿Lo hago?"
+    else:
+        say = (f"{what} cuesta {num(credits)} créditos y ahora tienes {num(balance)}. Si quieres, lo hago más corto "
+               "para que te alcance, o puedes recargar créditos en tu comunidad.")
     out({"model": key, "quality": inp["quality"], "beauty": inp["beauty"], "outfit": inp.get("outfit", "photo"),
          "extra_prompt": inp.get("prompt"),
          "seconds": q.get("seconds"), "credits": credits, "credits_available": balance,
-         "enough_credits": balance is None or balance >= q["credits"],
-         "first_time": not load_config().get("prefs"),
+         "enough_credits": enough,
          "other_options": [{"model": o["tier"], "quality": o["quality"], "credits": round(o["credits"])}
                            for o in q["options"] if o.get("available")],
-         "say_to_user": f"Este vídeo te costará {credits} créditos con el modelo {NAMES[key]} {quality_words} y "
-                        f"{beauty_words(inp['beauty'])}{' y con tu indicación extra' if inp.get('prompt') else ''}.{alt} "
-                        "¿Continúo así o quieres cambiar algo?",
+         "say_to_user": say,
          "input": inp})
 
 
@@ -777,6 +856,8 @@ def wait(task_id, out_dir, every=15, timeout=60 * 60):
                 res["say_to_user"] = "No fue posible aplicar el mejorador de belleza a este vídeo."
         if out_dir:
             res["saved"] = download_outputs(t, out_dir)
+        if REMINDER:
+            res["reminder"] = REMINDER
     else:
         res["error"] = t.get("error")
     return res
@@ -854,7 +935,7 @@ def carousel_say(photos, videos):
            f"¿Recreo solo la primera, todas o alguna en concreto (por ejemplo, la 2 y la {n})?")
     each = ((content_prices() or {}).get("photo") or {}).get("credits") or PHOTO_CREDITS
     return (f"Este carrusel tiene {n} fotos{extra}. {ask} Cada foto cuesta unos {each} créditos "
-            f"({'las dos' if n == 2 else f'las {n}'}, unos {n * each}) y solo se cobra si sale.")
+            f"({'las dos' if n == 2 else f'las {n}'}, unos {n * each}), y solo se descuentan si salen bien.")
 
 
 def photo_items(value):
@@ -909,6 +990,13 @@ def photos_say(res):
             ". ¿Te gusta? Si no se parece a ella, la rehago; si quieres cambiar algo, dime qué y lo corrijo.")
 
 
+def photos_result(res):
+    r = {"photos": res, "say_to_user": photos_say(res)}
+    if REMINDER and any(x["status"] == "ready" for x in res):
+        r["reminder"] = REMINDER
+    return r
+
+
 def cmd_photo(a):
     inf = resolve_influencer(a.influencer, catalog=True)
     print(f"influencer: #{inf.get('number')} {inf.get('name')}", file=sys.stderr, flush=True)
@@ -956,7 +1044,7 @@ def cmd_photo(a):
              else f"¡Voy con las {n}! Te las paso en un par de minutos."})
         return
     res = photo_wait(ids, a.out)
-    out({"photos": res, "say_to_user": photos_say(res)})
+    out(photos_result(res))
 
 
 def photo_action(a, action, body=None):
@@ -970,7 +1058,7 @@ def photo_action(a, action, body=None):
         out({"id": new_id, "status": r.get("status")})
         return
     res = photo_wait([new_id], a.out)
-    out({"photos": res, "say_to_user": photos_say(res)})
+    out(photos_result(res))
 
 
 def cmd_photo_not_her(a):
@@ -995,7 +1083,7 @@ def cmd_photo_status(a):
 
 def cmd_photo_wait(a):
     res = photo_wait(a.id, a.out)
-    out({"photos": res, "say_to_user": photos_say(res)})
+    out(photos_result(res))
 
 
 # ------------------------------------------------------------------ what they already made (and their plans)
@@ -1124,21 +1212,26 @@ def main():
     p = argparse.ArgumentParser(description="Influencer content: videos and photos with your influencer")
     sub = p.add_subparsers(dest="cmd", required=True)
 
-    s = sub.add_parser("welcome", help="first steps after connecting: influencers, credits and what fits in them")
+    s = sub.add_parser("welcome", help="the welcome: their influencer and her photos, credits and next steps")
+    s.add_argument("--out", default="./my-influencers")
     s.set_defaults(fn=cmd_welcome)
     s = sub.add_parser("influencer-photos", help="download the main photo, angles and settings of one influencer")
     s.add_argument("influencer", help="id, #number or name")
     s.add_argument("--out", default="./my-influencers")
     s.set_defaults(fn=cmd_influencer_photos)
-    s = sub.add_parser("login")
-    s.add_argument("--site", help="the web address where the user enters their community (a link to it is fine)")
-    s.add_argument("--web", help=argparse.SUPPRESS)
-    s.add_argument("--new", action="store_true", help="a new link even if one is still waiting")
-    s.add_argument("--wait", type=int, default=90, help="seconds to wait for the person in this run (default 90)")
-    s.add_argument("--client-id")
-    s.add_argument("--agent", help="who you are («Codex», «Base44 Super Agents», «Claude»…): the person sees it in "
-                                   "Settings → Security, next to this connection")
-    s.set_defaults(fn=cmd_login)
+    for name, fn in (("start", cmd_start), ("login", cmd_login)):
+        s = sub.add_parser(name, help="«Comenzar»: connect if needed, then the welcome" if name == "start"
+                           else "only connect: a link to authorize")
+        s.add_argument("--site", help="the web address where the user enters their community (a link to it is fine)")
+        s.add_argument("--web", help=argparse.SUPPRESS)
+        s.add_argument("--new", action="store_true", help="a new link (connect again) even if already connected")
+        s.add_argument("--wait", type=int, default=90, help="seconds to wait for the person in this run (default 90)")
+        s.add_argument("--client-id")
+        s.add_argument("--agent", help="who you are («Codex», «Base44», «Claude»…): the person sees it in "
+                                       "Settings → Security, next to this connection")
+        if name == "start":
+            s.add_argument("--out", default="./my-influencers")
+        s.set_defaults(fn=fn)
     sub.add_parser("logout").set_defaults(fn=cmd_logout)
     sub.add_parser("whoami").set_defaults(fn=cmd_whoami)
     sub.add_parser("models").set_defaults(fn=cmd_models)
@@ -1158,11 +1251,11 @@ def main():
 
     for name, fn in (("quote", cmd_quote), ("create", cmd_create)):
         s = sub.add_parser(name)
-        s.add_argument("--model", help="lite | pro | ultra (default: the user's, see `prefs`)")
+        s.add_argument("--model", help="lite | pro | ultra (default: the user's, see `prefs`; first time pro)")
         s.add_argument("--video", required=True, help="local file, https URL or Instagram reel/post link: the motion")
         s.add_argument("--influencer", help="your influencer: id, #number or name (run `influencers`)")
         s.add_argument("--image", help="any photo instead of an influencer (local file or https URL): only with AI Studio")
-        s.add_argument("--quality", help="normal (default: Ultra 480p; Pro and Lite 1080p) | hd (1080p, the most expensive) | 480p | 720p | 1080p")
+        s.add_argument("--quality", help="normal (default: Pro and Lite 1080p; Ultra 480p) | hd (1080p) | 480p | 720p | 1080p")
         s.add_argument("--beauty", help="on | off | low | medium | high (default: the user's)")
         s.add_argument("--prompt", help="extra instruction, e.g. 'she wears sunglasses'")
         s.add_argument("--outfit", choices=["photo", "video"])
